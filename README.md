@@ -1,96 +1,36 @@
-# AI-for-Periodontal-Diagnosis
-Master’s thesis project focused on applying machine learning models for the classification and prediction of periodontal and apical diseases using clinical and radiographic data, aiming to support diagnostic decision-making in dental practice.
+# Previsão de Periodontite Apical
 
-📌 Overview
+Código da dissertação de mestrado *Abordagem Estatística e Modelos de Machine Learning em saúde oral: estudo retrospetivo de Periodontite Apical* (Universidade do Minho).
 
-This repository contains the development of my Master’s thesis, focused on applying machine learning techniques to the classification and prediction of periodontal and apical diseases.
+## Conteúdo
 
-The project integrates clinical and radiographic data to build predictive models that support diagnostic decision-making in dental practice.
+| Ficheiro | Descrição |
+|---|---|
+| `tese_ml/analise_tese.py` | Análise completa: exploratória, correlações, bivariada, modelação e interpretação |
+| `tese_ml/analise_dados.ipynb` | Caderno de trabalho com a análise inicial |
+| `tese_ml/figuras_conceptuais.py` | Figuras explicativas do capítulo de Metodologia |
+| `tese_ml/app.py` | Aplicação web (Streamlit) |
+| `tese_ml/modelo_pa.pkl` | Modelo de regressão logística usado pela aplicação |
 
-🎯 Objectives
+No `analise_tese.py`, a análise univariada está na secção 2, e a bivariada e as correlações de Spearman na secção 3.
 
-Develop and compare machine learning models for disease classification
+## Executar a aplicação
 
-Identify key risk factors associated with periodontal and apical conditions
+Requer Python 3.11.
 
-Evaluate model performance using standard metrics
+```bash
+git clone https://github.com/phcp0110/AI-for-Periodontal-Diagnosis
+cd AI-for-Periodontal-Diagnosis
+pip install -r tese_ml/requirements.txt
+streamlit run tese_ml/app.py
+```
 
-Explore the potential of AI as a clinical decision support tool
+A aplicação abre no navegador, em `http://localhost:8501`.
 
-🧠 Methods
+## Executar a análise
 
-The project follows a typical machine learning pipeline:
+Os dados clínicos não são disponibilizados. Sem eles, é possível ler o código da análise, mas não executá-lo.
 
-Data preprocessing and cleaning
+## Aviso
 
-Feature engineering
-
-Model training and validation
-
-Performance evaluation
-
-Models used:
-
-Logistic Regression
-
-Random Forest
-
-XGBoost
-
-(optional: add others if you used them)
-
-📊 Data
-
-The dataset includes:
-
-Clinical variables (e.g., patient characteristics, dental history)
-
-Radiographic features
-
-⚠️ Note: Data may be anonymized or not publicly available due to privacy restrictions.
-
-📈 Evaluation Metrics
-
-Accuracy
-
-Precision
-
-Recall
-
-F1-score
-
-ROC-AUC
-
-🧪 Results
-
-Key findings:
-
-Tree-based models showed strong performance in classification tasks
-
-Simpler models can perform competitively depending on the dataset
-
-Relevant clinical features play a significant role in prediction
-
-(update this section with your actual results later)
-
-🏥 Clinical Relevance
-
-Machine learning models can assist clinicians by:
-
-Improving diagnostic accuracy
-
-Supporting early detection of disease
-
-Providing data-driven insights for treatment planning
-
-⚙️ Tech Stack
-
-Python
-
-Scikit-learn
-
-XGBoost
-
-Pandas / NumPy
-
-Matplotlib / Seaborn
+A aplicação é um protótipo de investigação. Não foi validada para uso clínico e não substitui o julgamento do profissional de saúde.

@@ -29,6 +29,8 @@ from xgboost import XGBClassifier
 
 RAIZ = Path(__file__).resolve().parent.parent
 TESE = RAIZ / "tese/latest/tese-corrigida"
+for pasta in ("tabelas", "images"):
+    (TESE / pasta).mkdir(parents=True, exist_ok=True)
 AZUL, LARANJA, VERDE, AMARELO = "#257de0", "#f47230", "#00b894", "#f2a600"
 TINTA, CINZA = "#191919", "#666666"
 plt.rcParams.update({
