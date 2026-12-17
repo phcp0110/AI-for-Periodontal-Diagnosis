@@ -11,17 +11,14 @@ from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
 import seaborn as sns
-import statsmodels.api as sm
 from scipy import stats
 from sklearn.base import clone
-from sklearn.calibration import calibration_curve
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
                              roc_auc_score, roc_curve)
-from sklearn.model_selection import (StratifiedKFold, cross_val_predict, cross_validate,
-                                     train_test_split)
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -96,7 +93,7 @@ for var, nome in QUANTITATIVAS.items():
     w, p = stats.shapiro(x)
     descritivas.append(f"{nome} & {virgula(x.mean(), 2)} & {virgula(x.std(), 2)} & {x.median():.0f} & "
                        f"{q1:.0f}--{q3:.0f} & {x.min():.0f} & {x.max():.0f} \\\\")
-    normalidade.append(f"{nome} & {virgula(w)} & {valor_p(p)} & {virgula(x.skew(), 2)} \\\\")
+    normalidade.append(f"{nome} & {virgula(w)} & {valor_p(p)} \\\\")
     outliers.append(f"{nome} & {virgula(inf, 1)} & {virgula(sup, 1)} & {n_out} & "
                     f"{virgula(100 * n_out / len(x), 2)} \\\\")
 gravar_tabela("descritivas", descritivas)
@@ -165,39 +162,27 @@ BINARIAS = {
     "doençasdoaparelhogenitourinário": "Doenças do aparelho geniturinário",
     "anomaliascromossómicas": "Anomalias cromossómicas",
 }
-MEDICACAO = {
-    "medicação": "Qualquer medicação", "antihipertensor": "Anti-hipertensor",
-    "antidislipidémico": "Antidislipidémico", "antiagregante": "Antiagregante",
-    "anticoagulantes": "Anticoagulante", "antiarritmia": "Antiarrítmico",
-    "antidiabéticoOral": "Antidiabético oral", "insulina": "Insulina",
-    "antiasmáticos": "Antiasmático", "antidepressivosansioliticos": "Antidepressivo/ansiolítico",
-    "tiroide": "Medicação da tiroide", "protetorgástrico": "Protetor gástrico",
-}
 
 
 def testar_associacao(var):
-    """Qui-quadrado de independência com V de Cramér; Fisher se houver esperados < 5 (2x2)."""
+    """Teste do qui-quadrado de independência (com correção de continuidade nas tabelas 2x2)."""
     t = pd.crosstab(df[var], df["PA_bin"])
-    chi2, p, gl, esperados = stats.chi2_contingency(t)
-    bruto = stats.chi2_contingency(t, correction=False)[0]
-    v = np.sqrt(bruto / (len(df) * (min(t.shape) - 1)))
-    exato = t.shape == (2, 2) and esperados.min() < 5
-    return t, chi2, gl, (stats.fisher_exact(t)[1] if exato else p), v, exato
+    chi2, p, gl, _ = stats.chi2_contingency(t)
+    return t, chi2, gl, p
 
 
 def linha_binaria(var, nome):
-    t, chi2, _, p, v, exato = testar_associacao(var)
+    t, chi2, _, p = testar_associacao(var)
     presente = next(i for i in t.index if str(i) in ("M", "yes", "sim", "1 or more RFT"))
     ausente = next(i for i in t.index if i != presente)
     n = t.loc[presente].sum()
     return (f"{nome} & {n} ({virgula(100 * n / len(df), 2)}) & "
             f"{virgula(100 * t.loc[presente, 1] / n, 2)} & "
             f"{virgula(100 * t.loc[ausente, 1] / t.loc[ausente].sum(), 2)} & "
-            f"{virgula(chi2, 2)} & {valor_p(p)}{'$^{F}$' if exato else ''} & {virgula(v)} \\\\")
+            f"{virgula(chi2, 2)} & {valor_p(p)} \\\\")
 
 
 gravar_tabela("bivariada_bin", [linha_binaria(*i) for i in BINARIAS.items()])
-gravar_tabela("bivariada_med", [linha_binaria(*i) for i in MEDICACAO.items()])
 
 POLITOMICAS = {
     "TE_Loc": ("Localização do TE", {
@@ -217,14 +202,14 @@ POLITOMICAS = {
 }
 linhas = []
 for var, (nome, categorias) in POLITOMICAS.items():
-    t, chi2, gl, p, v, _ = testar_associacao(var)
+    t, chi2, gl, p = testar_associacao(var)
     linhas.append("\\midrule" if linhas else "")
     linhas.append(f"\\textbf{{{nome}}} & & & {virgula(chi2, 2)} ({gl}) & "
-                  f"{valor_p(p)} & {virgula(v)} \\\\")
+                  f"{valor_p(p)} \\\\")
     for categoria, rotulo in categorias.items():
         n = t.loc[categoria].sum()
         linhas.append(f"\\quad {rotulo} & {n} ({virgula(100 * n / len(df), 2)}) & "
-                      f"{virgula(100 * t.loc[categoria, 1] / n, 2)} & & & \\\\")
+                      f"{virgula(100 * t.loc[categoria, 1] / n, 2)} & & \\\\")
 gravar_tabela("bivariada_poli", [x for x in linhas if x])
 
 nomes_corr = list(QUANTITATIVAS.values()) + ["PA (0/1)"]
@@ -250,11 +235,11 @@ X_treino, X_teste, y_treino, y_teste = train_test_split(
     X, y, test_size=0.3, random_state=42, stratify=y)
 
 
-def criar_pipeline(classificador, numericas=NUMERICAS, categoricas=CATEGORICAS, desconhecidas="error"):
+def criar_pipeline(classificador):
     """Pré-processamento e classificador: os parâmetros só são ajustados no treino."""
     preprocessador = ColumnTransformer([
-        ("num", StandardScaler(), numericas),
-        ("cat", OneHotEncoder(drop="first", handle_unknown=desconhecidas), categoricas),
+        ("num", StandardScaler(), NUMERICAS),
+        ("cat", OneHotEncoder(drop="first"), CATEGORICAS),
     ])
     return Pipeline([("preprocessor", preprocessador), ("classifier", clone(classificador))])
 
@@ -284,29 +269,6 @@ def avaliar(y_real, prob, limiar=0.5):
 resultados = pd.DataFrame({nome: avaliar(y_teste, p) for nome, p in probs.items()}).T
 print(resultados.round(3).to_string())
 
-rng = np.random.default_rng(42)  # IC 95 % da AUC por bootstrap do conjunto de teste
-y_arr = y_teste.to_numpy()
-amostras = [rng.integers(0, len(y_arr), len(y_arr)) for _ in range(2000)]
-for nome, p in probs.items():
-    aucs = [roc_auc_score(y_arr[i], p[i]) for i in amostras]
-    dif = [roc_auc_score(y_arr[i], probs["RL"][i]) - a for i, a in zip(amostras, aucs)]
-    print(nome, "IC AUC", np.percentile(aucs, [2.5, 97.5]).round(3),
-          "IC dif. face a RL", np.percentile(dif, [2.5, 97.5]).round(3))
-
-# Verificações de robustez: validação cruzada em toda a amostra e exclusão dos ID repetidos
-dobras = StratifiedKFold(10, shuffle=True, random_state=42)
-unicos = df.drop_duplicates("ID")
-Xa, Xb, ya, yb = train_test_split(unicos[X.columns], unicos["PA_bin"], test_size=0.3,
-                                  random_state=42, stratify=unicos["PA_bin"])
-for nome, c in CLASSIFICADORES.items():
-    cv = cross_validate(criar_pipeline(c, desconhecidas="ignore"), X, y, cv=dobras,
-                        scoring=["roc_auc", "accuracy"])
-    m = criar_pipeline(c, desconhecidas="ignore").fit(Xa, ya)
-    print(nome, "10-fold AUC %.3f (%.3f), accuracy %.3f (%.3f); sem ID repetidos AUC %.3f" % (
-        cv["test_roc_auc"].mean(), cv["test_roc_auc"].std(), cv["test_accuracy"].mean(),
-        cv["test_accuracy"].std(), roc_auc_score(yb, m.predict_proba(Xb)[:, 1])))
-
-
 def desenhar_roc(nomes, ficheiro):
     _, ax = plt.subplots(figsize=(5.6, 5.2))
     for nome in nomes:
@@ -324,26 +286,6 @@ def desenhar_roc(nomes, ficheiro):
 for nome, sufixo in {"RL": "rl", "DT": "dt", "RF": "rf", "XGBoost": "xgb"}.items():
     desenhar_roc([nome], f"curva_roc_{sufixo}")
 desenhar_roc(["RL", "XGBoost", "RF", "DT"], "curvas_roc_todas")
-
-_, ax = plt.subplots(figsize=(5.6, 5.2))
-obs, prev = calibration_curve(y_teste, probs["RL"], n_bins=10, strategy="quantile")
-ax.plot([0, 1], [0, 1], "--", color=CINZA, lw=1.2, label="Calibração perfeita")
-ax.plot(prev, obs, "o-", color=AZUL, lw=2, ms=7, label="RL (decis de probabilidade)")
-ax.set(xlabel="Probabilidade média prevista", ylabel="Proporção observada de PA",
-       aspect="equal", xlim=(0, 1), ylim=(0, 1))
-eixos_com_virgula(ax)
-ax.legend(loc="upper left", fontsize=10)
-gravar_figura("calibracao_rl")
-
-# Limiar de Youden escolhido no treino (validação cruzada) e avaliado no teste
-prob_cv = cross_val_predict(
-    criar_pipeline(CLASSIFICADORES["RL"], desconhecidas="ignore"), X_treino, y_treino,
-    cv=StratifiedKFold(10, shuffle=True, random_state=42), method="predict_proba")[:, 1]
-fpr, tpr, limiares = roc_curve(y_treino, prob_cv)
-youden = limiares[np.argmax(tpr - fpr)]
-for limiar in (0.20, youden, 0.50):
-    print(f"limiar {limiar:.3f}", {k: round(float(v), 3) for k, v in
-                                   avaliar(y_teste, probs["RL"], limiar).items()})
 
 # -- 5. Interpretação --
 NOMES = {
@@ -394,20 +336,3 @@ for nome in ("RF", "XGBoost"):
     m = modelos[nome]
     imp = pd.Series(m["classifier"].feature_importances_, m["preprocessor"].get_feature_names_out())
     print(nome, imp.rename(NOMES).sort_values(ascending=False).head(10).round(3).to_dict())
-
-# 5.3 Modelo reduzido, sem as variáveis redundantes e sem penalização
-num_red = [v for v in NUMERICAS if v != "numerodedentesausentes"]
-cat_red = [v for v in CATEGORICAS if v not in ("TE", "tipodoençascardiovasculares")]
-for escala in (StandardScaler(), "passthrough"):  # por desvio-padrão; por unidade
-    ct = ColumnTransformer([
-        ("num", escala, num_red),
-        ("cat", OneHotEncoder(drop="first", sparse_output=False), cat_red),
-    ]).set_output(transform="pandas")
-    ajuste = sm.Logit(y_treino, sm.add_constant(ct.fit_transform(X_treino))).fit(disp=0)
-    tabela = np.exp(ajuste.conf_int()).set_axis(["inf", "sup"], axis=1)
-    tabela.insert(0, "OR", np.exp(ajuste.params))
-    tabela["p"] = ajuste.pvalues
-    print(tabela.round(3).to_string())
-prob_red = criar_pipeline(CLASSIFICADORES["RL"], num_red, cat_red).fit(
-    X_treino, y_treino).predict_proba(X_teste)[:, 1]
-print("modelo reduzido", {k: round(float(v), 3) for k, v in avaliar(y_teste, prob_red).items()})
